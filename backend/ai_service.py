@@ -49,9 +49,23 @@ def _generate(prompt: str) -> str:
     return content
 
 
-def generate_diet_plan(pantry_items: List[dict], activities: Optional[List[dict]] = None, profile_context: str = "") -> str:
+def generate_diet_plan(
+    pantry_items: List[dict],
+    activities: Optional[List[dict]] = None,
+    profile_context: str = "",
+    meals_count: int = 3,
+    diet_type: Optional[str] = None,
+    custom_preferences: Optional[str] = None,
+) -> str:
     """Generates a nutrition plan based on available products."""
-    prompt = build_diet_prompt(pantry_items, activities, profile_context)
+    prompt = build_diet_prompt(
+        pantry_items,
+        activities,
+        profile_context,
+        meals_count=meals_count,
+        diet_type=diet_type,
+        custom_preferences=custom_preferences,
+    )
     return _generate(prompt)
 
 

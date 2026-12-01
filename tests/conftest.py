@@ -1,6 +1,6 @@
 import os
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
@@ -17,7 +17,7 @@ if not os.getenv("ALLOWED_ORIGINS"):
 
 from backend.database import Base, get_db
 from backend.main import app, limiter
-from backend import models
+from backend import models  # pylint: disable=unused-import
 
 # Disable the limiter instance captured by endpoint decorators.
 limiter.enabled = False

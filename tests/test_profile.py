@@ -1,7 +1,6 @@
 """
 User profile endpoint tests
 """
-import pytest
 
 
 def test_get_profile_creates_default(client, auth_headers):

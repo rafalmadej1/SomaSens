@@ -1,8 +1,6 @@
 """
 Pantry items endpoint tests
 """
-import pytest
-from backend import models
 
 
 def test_create_item(client, auth_headers):
