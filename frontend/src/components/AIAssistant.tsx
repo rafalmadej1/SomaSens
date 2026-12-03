@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Dumbbell, Utensils, AlertCircle, Zap, Brain, ShoppingCart, Loader2, Calendar, Wallet, Ban, Heart, ChevronDown, ChevronUp, Activity, ShieldAlert, Crosshair, Package } from 'lucide-react';
-import { getDietPlan, getWorkoutPlan, getShoppingList, getLastPlan } from '../api';
+import { Sparkles, Dumbbell, Utensils, AlertCircle, Zap, Brain, ShoppingCart, Loader2, Calendar, Wallet, Ban, Heart, ChevronDown, ChevronUp, Activity, ShieldAlert, Crosshair, Package, BookOpen, ExternalLink, FileText } from 'lucide-react';
+import { getDietPlan, getWorkoutPlan, getShoppingList, getLastPlan, fetchDietPlans } from '../api';
+import type { DietPlanInfo } from '../types';
 import { marked } from 'marked';
 
 export function AIAssistant() {
@@ -17,6 +18,12 @@ export function AIAssistant() {
   const [workoutResult, setWorkoutResult] = useState<string | null>(null);
   const [shoppingResult, setShoppingResult] = useState<string | null>(null);
 
+  // Diet parameters
+  const [dietMealsCount, setDietMealsCount] = useState(3);
+  const [dietPlans, setDietPlans] = useState<DietPlanInfo[]>([]);
+  const [dietType, setDietType] = useState('');
+  const [customDietPreferences, setCustomDietPreferences] = useState('');
+
   // Shopping parameters
   const [shoppingDays, setShoppingDays] = useState(7);
   const [shoppingBudget, setShoppingBudget] = useState('');
@@ -32,14 +39,15 @@ export function AIAssistant() {
   // Last workout program for shopping context
   const [lastWorkoutPlan, setLastWorkoutPlan] = useState<string | null>(null);
 
-  // Load last plans from DB on mount
+  // Load last plans and NFZ diet catalog from DB on mount
   useEffect(() => {
     const loadLastPlans = async () => {
       try {
-        const [lastDiet, lastWorkout, lastShopping] = await Promise.all([
+        const [lastDiet, lastWorkout, lastShopping, availableDietPlans] = await Promise.all([
           getLastPlan('diet'),
           getLastPlan('workout'),
-          getLastPlan('shopping')
+          getLastPlan('shopping'),
+          fetchDietPlans().catch(() => [] as DietPlanInfo[]),
         ]);
 
         if (lastDiet.plan) setDietResult(lastDiet.plan);
@@ -48,6 +56,7 @@ export function AIAssistant() {
           setLastWorkoutPlan(lastWorkout.plan);
         }
         if (lastShopping.plan) setShoppingResult(lastShopping.plan);
+        setDietPlans(availableDietPlans);
       } catch (e) {
         console.error("Failed to sync records:", e);
       } finally {
@@ -57,10 +66,18 @@ export function AIAssistant() {
     loadLastPlans();
   }, []);
 
+  const selectedDietPlan = dietPlans.find((plan) => plan.id === dietType) || null;
+  const dashPlans = dietPlans.filter((plan) => plan.category === 'plany_dash');
+  const ebookPlans = dietPlans.filter((plan) => plan.category === 'ebooki_kliniczne');
+
   const handleDiet = async () => {
     setLoading(true); setError(null);
     try {
-      const plan = await getDietPlan();
+      const plan = await getDietPlan({
+        meals_count: dietMealsCount,
+        diet_type: dietType || undefined,
+        custom_preferences: customDietPreferences.trim() || undefined,
+      });
       setDietResult(plan);
       setIsResultOpen(true);
     } catch (e) {
@@ -203,14 +220,141 @@ export function AIAssistant() {
 
         <div className="relative z-10">
           {activeTab === 'diet' && (
-            <div className="mb-2">
-              <p className="text-slate-300 mb-8 text-lg font-light leading-relaxed italic">The AI guide will analyze your current <strong className="text-soma-sand font-bold">Inventory</strong>, considering your recent biometric logs and profile data to generate precise nutritional protocols.</p>
+            <div className="mb-2 space-y-8">
+              <p className="text-slate-300 text-lg font-light leading-relaxed italic">The AI guide will analyze your current <strong className="text-soma-sand font-bold">Inventory</strong>, considering your recent biometric logs and profile data to generate precise nutritional protocols.</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="group">
+                  <label
+                    id="diet-meals-count-label"
+                    className="flex items-center gap-2 text-[10px] font-black text-soma-sand/40 mb-3 uppercase tracking-[0.2em]"
+                  >
+                    <Utensils size={12} /> Meals Per Day (3–6)
+                  </label>
+                  <div
+                    role="group"
+                    aria-labelledby="diet-meals-count-label"
+                    className="grid grid-cols-4 gap-3"
+                  >
+                    {[3, 4, 5, 6].map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        aria-pressed={dietMealsCount === count}
+                        onClick={() => setDietMealsCount(count)}
+                        className={`py-4 rounded-2xl text-sm font-black transition-all border ${
+                          dietMealsCount === count
+                            ? 'bg-soma-terracotta text-[#1E1A17] border-soma-terracotta shadow-[0_0_20px_rgba(211,115,82,0.35)]'
+                            : 'bg-black/40 text-soma-sand border-white/5 hover:border-soma-terracotta/50 hover:text-white'
+                        }`}
+                      >
+                        {count}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="group">
+                  <label
+                    htmlFor="diet-type-select"
+                    className="flex items-center gap-2 text-[10px] font-black text-soma-sand/40 mb-3 uppercase tracking-[0.2em] group-focus-within:text-soma-terracotta transition-colors"
+                  >
+                    <BookOpen size={12} /> Plan żywieniowy (Diety NFZ)
+                  </label>
+                  <select
+                    id="diet-type-select"
+                    value={dietType}
+                    onChange={(e) => setDietType(e.target.value)}
+                    className="w-full bg-black/40 border border-white/5 rounded-2xl px-6 py-4 text-soma-sand focus:border-soma-terracotta/50 transition-all outline-none font-medium cursor-pointer"
+                  >
+                    <option value="">-- Domyślny / własne preferencje --</option>
+                    {dashPlans.length > 0 && (
+                      <optgroup label="Plany żywieniowe DASH (Diety NFZ)">
+                        {dashPlans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {ebookPlans.length > 0 && (
+                      <optgroup label="Diety terapeutyczne – E-booki NFZ">
+                        {ebookPlans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              {selectedDietPlan && (
+                <div className="p-6 md:p-8 rounded-3xl bg-[rgba(211,115,82,0.06)] border border-soma-terracotta/25 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-black text-soma-terracotta uppercase tracking-wider">
+                        {selectedDietPlan.name}
+                      </h3>
+                      <p className="text-slate-300 text-sm mt-1">
+                        {selectedDietPlan.summary}
+                      </p>
+                    </div>
+                    <a
+                      href={selectedDietPlan.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-soma-sand/70 hover:text-soma-terracotta transition-colors shrink-0 uppercase tracking-wider"
+                    >
+                      Źródło: Diety NFZ <ExternalLink size={13} />
+                    </a>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-black text-soma-sand/50 uppercase tracking-[0.2em] mb-2">
+                      Zasady diety:
+                    </p>
+                    <ul className="space-y-2 text-sm text-slate-200 list-disc pl-5">
+                      {selectedDietPlan.rules.map((rule, index) => (
+                        <li key={index} className="leading-relaxed">
+                          {rule}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              <div className="group">
+                <div className="flex items-center justify-between mb-3">
+                  <label
+                    htmlFor="diet-custom-preferences"
+                    className="flex items-center gap-2 text-[10px] font-black text-soma-sand/40 uppercase tracking-[0.2em] group-focus-within:text-soma-terracotta transition-colors"
+                  >
+                    <FileText size={12} /> Własne preferencje żywieniowe (opcjonalne)
+                  </label>
+                  <span className="text-[10px] font-bold text-soma-sand/30">
+                    {customDietPreferences.length}/500
+                  </span>
+                </div>
+                <textarea
+                  id="diet-custom-preferences"
+                  rows={3}
+                  maxLength={500}
+                  value={customDietPreferences}
+                  onChange={(e) => setCustomDietPreferences(e.target.value)}
+                  placeholder="np. bez laktozy, więcej białka po treningu, nie lubię kolendry, szybkie śniadania na słodko..."
+                  className="w-full bg-black/40 border border-white/5 rounded-2xl px-6 py-4 text-soma-sand focus:border-soma-terracotta/50 transition-all outline-none font-medium resize-y"
+                />
+              </div>
+
               <button
                 onClick={handleDiet}
                 disabled={loading}
-                className="w-full md:w-auto px-10 py-5 bg-soma-terracotta hover:opacity-90 disabled:opacity-50 text-[#1E1A17] font-black rounded-[1.5rem] transition-all flex items-center justify-center gap-3 shadow-[0_0_20px_rgba(211,115,82,0.3)] hover:shadow-[0_0_40_rgba(211,115,82,0.6)] tracking-widest uppercase"
+                className="w-full md:w-auto px-10 py-5 bg-soma-terracotta hover:opacity-90 disabled:opacity-50 text-[#1E1A17] font-black rounded-[1.5rem] transition-all flex items-center justify-center gap-3 shadow-[0_0_20px_rgba(211,115,82,0.3)] hover:shadow-[0_0_40px_rgba(211,115,82,0.6)] tracking-widest uppercase"
               >
-                {loading ? <span className="animate-pulse flex items-center gap-3"><Zap size={20} className="animate-pulse-glow" /> Initializing Core...</span> : <>Initialize Crafting <Zap size={20} /></>}
+                {loading ? <span className="animate-pulse flex items-center gap-3"><Zap size={20} /> Initializing Core...</span> : <>Initialize Crafting <Zap size={20} /></>}
               </button>
             </div>
           )}

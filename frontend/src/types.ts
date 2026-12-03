@@ -10,6 +10,21 @@ export interface PantryItem {
   expirationDate: string;
 }
 
+export interface DietPlanInfo {
+  id: string;
+  name: string;
+  category: 'plany_dash' | 'ebooki_kliniczne' | string;
+  summary: string;
+  rules: string[];
+  source_url: string;
+}
+
+export interface DietRequestPayload {
+  meals_count: number;
+  diet_type?: string;
+  custom_preferences?: string;
+}
+
 export interface WorkoutPayload {
   goal: string;
   age: number;

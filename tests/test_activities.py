@@ -1,7 +1,6 @@
 """
 Activities endpoint tests
 """
-import pytest
 
 
 def test_create_activity(client, auth_headers):

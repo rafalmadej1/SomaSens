@@ -1,10 +1,15 @@
 from typing import List, Optional
 
+from backend.diet_plans import get_diet_plan_definition
+
 
 def build_diet_prompt(
     pantry_items: List[dict],
     activities: Optional[List[dict]] = None,
     profile_context: str = "",
+    meals_count: int = 3,
+    diet_type: Optional[str] = None,
+    custom_preferences: Optional[str] = None,
 ) -> str:
     items_str = ", ".join(
         f"{item['name']} ({item['quantity']}{item['unit']})" for item in pantry_items
@@ -24,9 +29,22 @@ def build_diet_prompt(
     if profile_context:
         activity_context += f"\nBiometric data and starting goals: {profile_context}."
 
+    diet_plan = get_diet_plan_definition(diet_type)
+    if diet_plan:
+        activity_context += (
+            f"\nSelected NFZ nutritional plan: {diet_plan['name']}."
+            f"\nSTRICTLY follow these dietary rules: {diet_plan['prompt_rules']}"
+        )
+
+    cleaned_preferences = (custom_preferences or "").strip()
+    if cleaned_preferences:
+        activity_context += (
+            f"\nAdditional custom dietary preferences and constraints from the user: {cleaned_preferences}."
+        )
+
     return f"""
     You are a professional sports nutritionist. Based on the following list of items from my inventory, 
-    propose 3 healthy and quick meals. Include weights or pieces depending on the product unit.
+    propose {meals_count} healthy and quick meals. Include weights or pieces depending on the product unit.
     
     Inventory: {items_str}
     {activity_context}

@@ -1,4 +1,4 @@
-import type { PantryItem, Activity, UserProfile } from './types';
+import type { PantryItem, Activity, UserProfile, DietPlanInfo, DietRequestPayload } from './types';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -99,15 +99,28 @@ export const deletePantryItem = async (id: number): Promise<void> => {
   if (!res.ok) throw new Error('Error removing item');
 };
 
-export const getDietPlan = async (): Promise<string> => {
-  const res = await fetch(`${API_BASE}/ai/diet`, { 
+export const fetchDietPlans = async (): Promise<DietPlanInfo[]> => {
+  const res = await fetch(`${API_BASE}/ai/diet-plans`, { headers: getHeaders() });
+  handleAuthError(res);
+  if (!res.ok) throw new Error('Error fetching diet plans.');
+  return res.json();
+};
+
+export const getDietPlan = async (
+  payload: DietRequestPayload = { meals_count: 3 }
+): Promise<string> => {
+  const res = await fetch(`${API_BASE}/ai/diet`, {
     method: 'POST',
-    headers: getHeaders()
+    headers: getHeaders(),
+    body: JSON.stringify(payload),
   });
   handleAuthError(res);
   if (!res.ok) {
-     const errorData = await res.json().catch(() => ({}));
-     throw new Error(errorData.detail || 'Error generating protocol.');
+    const errorData = await res.json().catch(() => ({}));
+    const detail = Array.isArray(errorData.detail)
+      ? errorData.detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join(', ')
+      : errorData.detail;
+    throw new Error(detail || 'Error generating protocol.');
   }
   const data = await res.json();
   return data.plan;

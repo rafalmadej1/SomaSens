@@ -15,6 +15,7 @@ import backend.auth as auth
 from backend.config import get_settings
 from pydantic import BaseModel, Field, EmailStr, field_validator
 import backend.ai_service as ai_service
+from backend.diet_plans import NFZ_DIET_PLANS, NFZ_DIET_PLANS_LIST
 
 app = FastAPI(title="SomaSense API")
 api_router = APIRouter()
@@ -106,6 +107,45 @@ class ShoppingRequest(BaseModel):
     budget: Optional[float] = None
     avoids: Optional[str] = None
     preferences: Optional[str] = None
+
+
+class DietRequest(BaseModel):
+    meals_count: int = Field(default=3, ge=3, le=6)
+    diet_type: Optional[str] = Field(default=None, max_length=64)
+    custom_preferences: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("diet_type")
+    @classmethod
+    def validate_diet_type(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if cleaned not in NFZ_DIET_PLANS:
+            raise ValueError(f"Unsupported diet_type '{cleaned}'.")
+        return cleaned
+
+    @field_validator("custom_preferences")
+    @classmethod
+    def normalize_custom_preferences(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class DietPlanInfo(BaseModel):
+    id: str
+    name: str
+    category: str
+    summary: str
+    rules: List[str]
+    source_url: str
+
+
+class PlanResponse(BaseModel):
+    plan: str
 
 
 # --- Auth Endpoints ---
@@ -416,11 +456,32 @@ def get_last_plan(
     return {"plan": plan.content, "created_at": plan.created_at}
 
 
-@api_router.post("/ai/diet")
+@api_router.get("/ai/diet-plans", response_model=List[DietPlanInfo])
+def list_diet_plans(
+    _current_user: models.UserDB = Depends(auth.get_current_user),
+):
+    return [
+        {
+            "id": plan["id"],
+            "name": plan["name"],
+            "category": plan["category"],
+            "summary": plan["summary"],
+            "rules": plan["rules"],
+            "source_url": plan["source_url"],
+        }
+        for plan in NFZ_DIET_PLANS_LIST
+    ]
+
+
+@api_router.post("/ai/diet", response_model=PlanResponse)
 def get_diet_plan(
+    request: Optional[DietRequest] = None,
     db: Session = Depends(database.get_db),
     current_user: models.UserDB = Depends(auth.get_current_user),
 ):
+    meals_count = request.meals_count if request is not None else 3
+    diet_type = request.diet_type if request is not None else None
+    custom_preferences = request.custom_preferences if request is not None else None
     items = (
         db.query(models.PantryItemDB)
         .filter(models.PantryItemDB.owner_id == current_user.id)
@@ -477,7 +538,12 @@ def get_diet_plan(
 
     try:
         plan = ai_service.generate_diet_plan(
-            pantry_list, activity_list, profile_context
+            pantry_list,
+            activity_list,
+            profile_context,
+            meals_count=meals_count,
+            diet_type=diet_type,
+            custom_preferences=custom_preferences,
         )
     except ai_service.LocalModelError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
